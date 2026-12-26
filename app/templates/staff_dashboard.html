@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Staff Dashboard - Post-Visit Bot{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Create New Visit</h2>
+  <form method="post" action="/staff/visits">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="patient_id">Patient</label>
+    <select id="patient_id" name="patient_id" required>
+      {% for p in patients %}
+        <option value="{{ p.id }}">{{ p.full_name }} ({{ p.preferred_language }})</option>
+      {% endfor %}
+    </select>
+    <label for="visit_date">Visit Date</label>
+    <input id="visit_date" name="visit_date" type="date" value="{{ today }}" required>
+    <label for="chief_complaint">Chief Complaint (optional)</label>
+    <input id="chief_complaint" name="chief_complaint" type="text">
+    <button type="submit">Create Visit &amp; Upload Parchi</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Visits</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Patient</th>
+        <th>Date</th>
+        <th>Status</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for v in visits %}
+        <tr>
+          <td>#{{ v.id }}</td>
+          <td>{{ v.patient.full_name }}</td>
+          <td>{{ v.visit_date }}</td>
+          <td>
+            <span class="badge {% if v.verification_status == 'verified' %}badge-ok{% else %}badge-warn{% endif %}">
+              {{ v.verification_status }}
+            </span>
+          </td>
+          <td>
+            <a class="btn" href="/staff/visits/{{ v.id }}/verify">Verify / Edit</a>
+            <a class="btn btn-secondary" href="/staff/visits/{{ v.id }}/labs">Labs</a>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

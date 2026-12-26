@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Post-Visit Bot{% endblock %}</title>
+  <style>
+    :root { --bg: #f6f8fa; --card: #ffffff; --border: #d0d7de; --text: #1f2328; --muted: #59636e; --primary: #0969da; --warn-bg: #fff8c5; --warn-border: #d4a72c; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.45; }
+    header { background: #1f2328; color: #fff; padding: 0.75rem 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+    header a { color: #fff; text-decoration: none; font-weight: 600; }
+    main { max-width: 1080px; margin: 1rem auto; padding: 0 0.75rem; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    @media (max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } }
+    label { display: block; font-size: 0.875rem; font-weight: 600; margin-top: 0.6rem; }
+    input, select, textarea { width: 100%; padding: 0.5rem; margin-top: 0.25rem; border: 1px solid var(--border); border-radius: 6px; font-size: 1rem; }
+    button, .btn { display: inline-block; background: var(--primary); color: #fff; border: 0; border-radius: 6px; padding: 0.55rem 0.9rem; font-size: 0.95rem; cursor: pointer; text-decoration: none; margin-top: 0.6rem; }
+    .btn-secondary { background: #59636e; }
+    .badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.8rem; background: #eaeef2; }
+    .badge-ok { background: #dafbe1; color: #116329; }
+    .badge-warn { background: var(--warn-bg); color: #6e4e00; }
+    .alert { padding: 0.75rem; border-radius: 6px; background: var(--warn-bg); border: 1px solid var(--warn-border); margin-bottom: 0.75rem; }
+    .unclear { border: 2px solid var(--warn-border); background: var(--warn-bg); padding: 0.5rem; border-radius: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+    th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid var(--border); }
+    img.parchi { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><a href="/">Post-Visit Bot</a></div>
+    {% if user is defined and user %}
+      <div style="display:flex;align-items:center;gap:0.75rem;">
+        <span>{{ user.username }} ({{ user.role }})</span>
+        <form method="post" action="/logout" style="margin:0;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="btn-secondary" style="margin:0;padding:0.35rem 0.7rem;">Logout</button>
+        </form>
+      </div>
+    {% endif %}
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

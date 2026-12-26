@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Doctor Dashboard - Post-Visit Bot{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Escalation Review List</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Patient</th>
+        <th>Reason</th>
+        <th>Summary</th>
+        <th>Status</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for esc in escalations %}
+        <tr>
+          <td>#{{ esc.id }}</td>
+          <td>{{ esc.patient.full_name }}</td>
+          <td><span class="badge">{{ esc.reason }}</span></td>
+          <td>{{ esc.summary_for_doctor }}</td>
+          <td>
+            <span class="badge {% if esc.status == 'acknowledged' %}badge-ok{% else %}badge-warn{% endif %}">
+              {{ esc.status }}
+            </span>
+          </td>
+          <td>
+            {% if esc.status == 'waiting' %}
+              <form method="post" action="/doctor/escalations/{{ esc.id }}/acknowledge" style="margin:0;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" style="margin:0;">Acknowledge</button>
+              </form>
+            {% else %}
+              Acknowledged
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6">No escalations yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Doctor Dashboard &mdash; Patient Visits</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Patient</th>
+        <th>Language</th>
+        <th>Date</th>
+        <th>Verification</th>
+        <th>Open</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for v in visits %}
+        <tr>
+          <td>#{{ v.id }}</td>
+          <td>{{ v.patient.full_name }}</td>
+          <td>{{ v.patient.preferred_language }}</td>
+          <td>{{ v.visit_date }}</td>
+          <td>
+            <span class="badge {% if v.verification_status == 'verified' %}badge-ok{% else %}badge-warn{% endif %}">
+              {{ v.verification_status }}
+            </span>
+          </td>
+          <td><a class="btn" href="/doctor/visits/{{ v.id }}">Review / Edit</a></td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

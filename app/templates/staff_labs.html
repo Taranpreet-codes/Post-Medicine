@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Labs for Visit #{{ visit.id }} - Post-Visit Bot{% endblock %}
+{% block content %}
+<p><a href="/staff">&larr; Back to Staff Dashboard</a> | <a href="/staff/visits/{{ visit.id }}/verify">Verify Visit</a></p>
+
+<div class="card">
+  <h2>Add Lab Result &mdash; {{ visit.patient.full_name }}</h2>
+  <form method="post" action="/staff/visits/{{ visit.id }}/labs">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="test_name">Test Name</label>
+    <input id="test_name" name="test_name" type="text" required>
+    <label for="value">Value</label>
+    <input id="value" name="value" type="number" step="any" required>
+    <label for="unit">Unit</label>
+    <input id="unit" name="unit" type="text" required>
+    <label for="ref_range_low">Reference Range Low</label>
+    <input id="ref_range_low" name="ref_range_low" type="number" step="any">
+    <label for="ref_range_high">Reference Range High</label>
+    <input id="ref_range_high" name="ref_range_high" type="number" step="any">
+    <button type="submit">Add Lab Result</button>
+  </form>
+</div>
+
+<div class="card">
+  <h3>Recorded Lab Results</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Test</th>
+        <th>Value</th>
+        <th>Reference Range</th>
+        <th>Doctor Flag</th>
+        <th>Verification</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for lab in visit.lab_results %}
+        <tr>
+          <td>{{ lab.test_name }}</td>
+          <td>{{ lab.value }} {{ lab.unit }}</td>
+          <td>{{ lab.ref_range_low }} - {{ lab.ref_range_high }}</td>
+          <td><span class="badge">{{ lab.doctor_flag }}</span></td>
+          <td>
+            {% if lab.verified_at %}
+              <span class="badge badge-ok">Confirmed</span>
+            {% else %}
+              <form method="post" action="/staff/labs/{{ lab.id }}/confirm" style="margin:0;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" style="margin:0;">Confirm Lab</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

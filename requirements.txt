@@ -1,0 +1,12 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+pydantic
+pydantic-settings
+jinja2
+python-multipart
+itsdangerous
+google-genai
+openpyxl
+pytest
+httpx

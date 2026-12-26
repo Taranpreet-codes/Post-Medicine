@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Patient Portal - Post-Visit Bot{% endblock %}
+{% block content %}
+<div class="card" style="max-width:720px;margin:1.5rem auto;">
+  <h2>Welcome, {{ patient_name }}</h2>
+  {% if approved_summary %}
+    <p><span class="badge badge-ok">Doctor Approved ({{ approved_summary.language }})</span></p>
+    <div style="white-space:pre-wrap;">{{ approved_summary.full_text }}</div>
+  {% else %}
+    <p>Your summary is not ready yet</p>
+  {% endif %}
+</div>
+
+{% if explained_labs %}
+<div class="card" style="max-width:720px;margin:1rem auto;">
+  <h3>Lab Results</h3>
+  {% for lab in explained_labs %}
+    <div style="border-bottom:1px solid var(--border);padding:0.6rem 0;">
+      <strong>{{ lab.test_name }}: {{ lab.value }} {{ lab.unit }}</strong>
+      <span class="badge">{{ lab.range_status }}</span>
+      <span class="badge">{{ lab.doctor_flag }}</span>
+      <div style="font-size:0.9rem;color:var(--muted);">Range: {{ lab.range_text }}</div>
+      <p style="margin:0.35rem 0 0;">{{ lab.explanation }}</p>
+    </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if test_instructions %}
+<div class="card" style="max-width:720px;margin:1rem auto;">
+  <h3>Test &amp; Fasting Instructions</h3>
+  <ul>
+    {% for inst in test_instructions %}
+      <li><strong>{{ inst.test_name }}:</strong> {{ inst.instruction_text }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="card" style="max-width:720px;margin:1rem auto;">
+  <h3>Ask a Question (Post-Visit Assistant)</h3>
+  <p style="font-size:0.875rem;color:var(--muted);">
+    I am an AI assistant. Messages are not monitored around the clock. For emergencies, call <strong>112</strong> or <strong>108</strong> immediately.
+  </p>
+
+  {% if escalations %}
+    <div style="margin-bottom:0.75rem;">
+      <strong>Review Status:</strong>
+      {% for esc in escalations %}
+        <div style="font-size:0.875rem;margin-top:0.25rem;">
+          Escalation #{{ esc.id }} ({{ esc.reason }}):
+          {% if esc.status == 'acknowledged' %}
+            <span class="badge badge-ok">Seen by doctor</span>
+          {% else %}
+            <span class="badge badge-warn">Waiting for review (not seen by doctor yet)</span>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <div style="max-height:320px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;padding:0.75rem;margin-bottom:0.75rem;background:#fafbfc;">
+    {% for msg in messages %}
+      <div style="margin-bottom:0.75rem;">
+        <strong>{% if msg.sender == 'patient' %}You{% else %}Bot ({{ msg.route }}){% endif %}:</strong>
+        <div style="white-space:pre-wrap;">{{ msg.body }}</div>
+      </div>
+    {% else %}
+      <p style="color:var(--muted);margin:0;">No messages yet. Ask about your medicines, labs, fasting instructions, or follow-up.</p>
+    {% endfor %}
+  </div>
+
+  <form method="post" action="/patient/chat">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="question">Your Question</label>
+    <input id="question" name="question" type="text" placeholder="Type your question..." required>
+    <button type="submit">Send</button>
+  </form>
+</div>
+{% endblock %}

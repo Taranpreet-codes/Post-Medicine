@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Verify Visit #{{ visit.id }} - Post-Visit Bot{% endblock %}
+{% block content %}
+<p><a href="/staff">&larr; Back to Staff Dashboard</a> | <a href="/staff/visits/{{ visit.id }}/labs">Lab Results</a></p>
+
+<div class="card">
+  <h2>Visit #{{ visit.id }} &mdash; {{ visit.patient.full_name }} ({{ visit.visit_date }})</h2>
+  <p>
+    Status:
+    <span class="badge {% if visit.verification_status == 'verified' %}badge-ok{% else %}badge-warn{% endif %}">
+      {{ visit.verification_status }}
+    </span>
+  </p>
+  {% if latest_photo and latest_photo.extraction_error %}
+    <div class="alert">{{ latest_photo.extraction_error }}</div>
+  {% endif %}
+  {% if unclear_fields %}
+    <div class="alert">Unclear extracted fields flagged for review: {{ unclear_fields | join(", ") }}</div>
+  {% endif %}
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h3>1. Prescription Photo (Parchi)</h3>
+    <form method="post" action="/staff/visits/{{ visit.id }}/upload" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="photo">Upload JPG or PNG (max 5 MB)</label>
+      <input id="photo" name="photo" type="file" accept=".jpg,.jpeg,.png" required>
+      <button type="submit">Upload &amp; Extract</button>
+    </form>
+    {% if latest_photo %}
+      <hr>
+      <img class="parchi" src="/photos/{{ latest_photo.id }}" alt="Uploaded prescription photo">
+    {% else %}
+      <p>No photo uploaded yet. You can still enter fields manually on the right.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3>2. Verify &amp; Confirm Clinical Details</h3>
+    <form method="post" action="/staff/visits/{{ visit.id }}/confirm">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="chief_complaint">Chief Complaint</label>
+      <input id="chief_complaint" name="chief_complaint" type="text" value="{{ form_data.chief_complaint }}">
+
+      <label for="follow_up_date">Follow-up Date</label>
+      <input id="follow_up_date" name="follow_up_date" type="date" value="{{ form_data.follow_up_date }}">
+
+      <h4>Diagnoses</h4>
+      {% for d in form_data.diagnoses %}
+        <label>Diagnosis Name</label>
+        <input name="diag_name" type="text" value="{{ d.name }}">
+        <label>Notes</label>
+        <input name="diag_notes" type="text" value="{{ d.notes }}">
+      {% endfor %}
+
+      <h4>Medications</h4>
+      {% for m in form_data.medications %}
+        <div class="{% if 'medications[' ~ loop.index0 ~ '].duration' in unclear_fields %}unclear{% endif %}">
+          <label>Medicine Name</label>
+          <input name="med_name" type="text" value="{{ m.name }}">
+          <label>Dose</label>
+          <input name="med_dose" type="text" value="{{ m.dose }}">
+          <label>Timing</label>
+          <input name="med_timing" type="text" value="{{ m.timing }}">
+          <label>Food Relation</label>
+          <select name="med_food_relation">
+            {% for opt in ["unspecified", "empty_stomach", "before_food", "with_food", "after_food"] %}
+              <option value="{{ opt }}" {% if m.food_relation == opt %}selected{% endif %}>{{ opt }}</option>
+            {% endfor %}
+          </select>
+          <label>Duration</label>
+          <input name="med_duration" type="text" value="{{ m.duration }}">
+        </div>
+      {% endfor %}
+
+      <h4>Test Instructions</h4>
+      {% for t in form_data.test_instructions %}
+        <label>Test Name</label>
+        <input name="inst_test_name" type="text" value="{{ t.test_name }}">
+        <label>Instruction</label>
+        <input name="inst_text" type="text" value="{{ t.instruction_text }}">
+      {% endfor %}
+
+      <button type="submit">
+        {% if visit.verification_status == 'verified' %}Save Edit (Resets to Pending){% else %}Confirm &amp; Verify All Fields{% endif %}
+      </button>
+    </form>
+  </div>
+</div>
+{% endblock %}

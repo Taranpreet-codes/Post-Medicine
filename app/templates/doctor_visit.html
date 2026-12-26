@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}Doctor Visit #{{ visit.id }} - Post-Visit Bot{% endblock %}
+{% block content %}
+<p><a href="/doctor">&larr; Back to Doctor Dashboard</a></p>
+
+<div class="card">
+  <h2>Visit #{{ visit.id }} &mdash; {{ visit.patient.full_name }} ({{ visit.visit_date }})</h2>
+  <p>Status: <span class="badge">{{ visit.verification_status }}</span></p>
+  {% if visit.photos %}
+    <p>Uploaded Prescription:</p>
+    <img class="parchi" style="max-width:420px;" src="/photos/{{ visit.photos[-1].id }}" alt="Prescription photo">
+  {% endif %}
+</div>
+
+<div class="card">
+  <h3>Edit Visit Clinical Details</h3>
+  <form method="post" action="/doctor/visits/{{ visit.id }}/edit">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Chief Complaint</label>
+    <input name="chief_complaint" type="text" value="{{ visit.chief_complaint or '' }}">
+    <label>Follow-up Date</label>
+    <input name="follow_up_date" type="date" value="{{ visit.follow_up_date.isoformat() if visit.follow_up_date else '' }}">
+
+    <h4>Diagnoses</h4>
+    {% for d in visit.diagnoses %}
+      <label>Diagnosis</label>
+      <input name="diag_name" type="text" value="{{ d.name }}">
+      <label>Notes</label>
+      <input name="diag_notes" type="text" value="{{ d.notes or '' }}">
+    {% else %}
+      <label>Diagnosis</label>
+      <input name="diag_name" type="text" value="">
+      <label>Notes</label>
+      <input name="diag_notes" type="text" value="">
+    {% endfor %}
+
+    <h4>Medications</h4>
+    {% for m in visit.medications %}
+      <label>Medicine Name</label>
+      <input name="med_name" type="text" value="{{ m.name }}">
+      <label>Dose</label>
+      <input name="med_dose" type="text" value="{{ m.dose }}">
+      <label>Timing</label>
+      <input name="med_timing" type="text" value="{{ m.timing }}">
+      <label>Food Relation</label>
+      <select name="med_food_relation">
+        {% for opt in ["unspecified", "empty_stomach", "before_food", "with_food", "after_food"] %}
+          <option value="{{ opt }}" {% if m.food_relation == opt %}selected{% endif %}>{{ opt }}</option>
+        {% endfor %}
+      </select>
+      <label>Duration</label>
+      <input name="med_duration" type="text" value="{{ m.duration or '' }}">
+    {% endfor %}
+
+    <h4>Test Instructions</h4>
+    {% for t in visit.test_instructions %}
+      <label>Test Name</label>
+      <input name="inst_test_name" type="text" value="{{ t.test_name }}">
+      <label>Instruction</label>
+      <input name="inst_text" type="text" value="{{ t.instruction_text }}">
+    {% endfor %}
+
+    <button type="submit">Save Doctor Edit</button>
+  </form>
+</div>
+
+<div class="card">
+  <h3>Lab Results &amp; Doctor Flags</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Test</th>
+        <th>Value</th>
+        <th>Range</th>
+        <th>Current Flag</th>
+        <th>Update Flag</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for lab in visit.lab_results %}
+        <tr>
+          <td>{{ lab.test_name }}</td>
+          <td>{{ lab.value }} {{ lab.unit }}</td>
+          <td>{{ lab.ref_range_low }} - {{ lab.ref_range_high }}</td>
+          <td><span class="badge">{{ lab.doctor_flag }}</span></td>
+          <td>
+            <form method="post" action="/doctor/labs/{{ lab.id }}/flag" style="display:flex;gap:0.4rem;align-items:center;margin:0;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <select name="doctor_flag" style="margin:0;">
+                {% for flag in ["unreviewed", "normal_variation", "repeat", "action"] %}
+                  <option value="{{ flag }}" {% if lab.doctor_flag == flag %}selected{% endif %}>{{ flag }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" style="margin:0;">Save</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h3>Visit Summaries (Draft &amp; Approve)</h3>
+  {% if visit.verification_status != 'verified' %}
+    <div class="alert">Visit must be verified by staff before a summary can be drafted.</div>
+  {% else %}
+    <form method="post" action="/doctor/visits/{{ visit.id }}/summaries/draft" style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <select name="language" style="width:auto;margin:0;">
+        {% for lang in supported_languages %}
+          <option value="{{ lang }}" {% if visit.patient.preferred_language == lang %}selected{% endif %}>{{ lang }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" style="margin:0;">Draft Summary</button>
+    </form>
+  {% endif %}
+
+  {% for s in visit.summaries %}
+    <hr>
+    <p>
+      <strong>Summary #{{ s.id }}</strong> ({{ s.language }}) &mdash;
+      <span class="badge {% if s.status == 'approved' %}badge-ok{% elif s.status == 'draft' %}badge-warn{% endif %}">
+        {{ s.status }}
+      </span>
+    </p>
+    <form method="post" action="/doctor/summaries/{{ s.id }}/save">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>Main Problems</label>
+      <textarea name="main_problems_text" rows="3">{{ s.main_problems_text }}</textarea>
+      <label>Medicines (Fixed Slots from DB)</label>
+      <textarea name="medicines_text" rows="4">{{ s.medicines_text }}</textarea>
+      <label>Precautions</label>
+      <textarea name="precautions_text" rows="3">{{ s.precautions_text }}</textarea>
+      <label>Follow-up</label>
+      <textarea name="follow_up_text" rows="2">{{ s.follow_up_text }}</textarea>
+      <button type="submit" name="action" value="save" class="btn-secondary">Save Draft</button>
+      <button type="submit" name="action" value="approve">Approve Summary</button>
+    </form>
+    <form method="post" action="/doctor/summaries/{{ s.id }}/reject" style="display:flex;gap:0.5rem;align-items:center;margin-top:0.5rem;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input name="reason" type="text" placeholder="Rejection reason (optional)" style="margin:0;">
+      <button type="submit" class="btn-secondary" style="margin:0;">Reject</button>
+    </form>
+  {% endfor %}
+</div>
+{% endblock %}
