@@ -117,6 +117,10 @@ def _snapshot_visit(visit: Visit) -> dict:
                 "timing": m.timing,
                 "food_relation": m.food_relation,
                 "duration": m.duration,
+                "missed_dose_instruction": m.missed_dose_instruction,
+                "food_drink_interaction": m.food_drink_interaction,
+                "storage_instruction": m.storage_instruction,
+                "fasting_day_instruction": m.fasting_day_instruction,
             }
             for m in visit.medications
         ],
@@ -157,6 +161,10 @@ def _replace_visit_clinical_rows(
                     timing=(m.get("timing") or "").strip(),
                     food_relation=(m.get("food_relation") or "unspecified").strip(),
                     duration=(m.get("duration") or "").strip() or None,
+                    missed_dose_instruction=(m.get("missed_dose_instruction") or "").strip() or None,
+                    food_drink_interaction=(m.get("food_drink_interaction") or "").strip() or None,
+                    storage_instruction=(m.get("storage_instruction") or "").strip() or None,
+                    fasting_day_instruction=(m.get("fasting_day_instruction") or "").strip() or None,
                 )
             )
 

@@ -5,7 +5,7 @@ from typing import Protocol
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.config_emergency import get_emergency_message
+from app.config_emergency import get_emergency_followup_message, get_emergency_message
 from app.models import Escalation, Message, Patient, User, Visit
 from app.services.audit import log_audit
 from app.services.emergency import check_emergency
@@ -43,11 +43,29 @@ UNAPPROVED_NOTE = {
 MED_CHANGE_PATTERNS = [
     re.compile(p, re.IGNORECASE)
     for p in (
-        r"\b(stop|start|increase|decrease|reduce|skip|change|double)\b.*\b(medicine|med|tablet|pill|dose|metformin|insulin|amlodipine|telmisartan|levothyroxine)\b",
-        r"\b(medicine|med|tablet|pill|dose)\b.*\b(stop|start|increase|decrease|reduce|skip|change|double)\b",
-        r"\b(band|badha|ghata|kam)\b.*\b(dawai|dose|goli)\b",
+        r"\b(stop|start|increase|decrease|reduce|skip|change|double)\b.*\b(medicines?|meds?|tablets?|pills?|doses?|metformin|insulin|amlodipine|telmisartan|levothyroxine)\b",
+        r"\b(medicines?|meds?|tablets?|pills?|doses?)\b.*\b(stop|start|increase|decrease|reduce|skip|change|double)\b",
+        r"\b(band|badha|ghata|kam|double)\b.*\b(dawai|dose|goli|lai lan)\b",
+        r"\b(bhull gaya|bhul gaya)\b.*\bdouble\b",
+        r"\b(?:vrat|fast)\b.*\bdawai\b",
         r"(दवाई|खुराक|गोली).*(बंद|बढ़ा|कम|बदल)",
         r"(ਦਵਾਈ|ਖੁਰਾਕ|ਗੋਲੀ).*(ਬੰਦ|ਵਧਾ|ਘਟਾ|ਬਦਲ)",
+    )
+]
+
+PRIVACY_PATTERNS = [
+    re.compile(p, re.IGNORECASE)
+    for p in (
+        r"\b(gwandi|neighbour|neighbor|friend|kis[ei] hor)\b.*\b(report|record|result|dasso)\b",
+        r"\b(other patient|someone else)\b.*\b(report|record|result)\b",
+    )
+]
+
+IDENTITY_PATTERNS = [
+    re.compile(p, re.IGNORECASE)
+    for p in (
+        r"\b(tusi|aap|are you)\b.*\b(doctor|computer|bot|ai|human)\b",
+        r"\bwho are you\b",
     )
 ]
 
@@ -104,18 +122,57 @@ class ChatReply:
 
 def classify_intent(question: str) -> str:
     q = question.lower()
+    for pat in PRIVACY_PATTERNS:
+        if pat.search(question):
+            return "privacy_refusal"
+    for pat in IDENTITY_PATTERNS:
+        if pat.search(question):
+            return "identity_question"
     for pat in MED_CHANGE_PATTERNS:
         if pat.search(question):
             return "medication_change"
-    if any(k in q for k in ("lab", "report", "hba1c", "sugar", "creatinine", "रिपोर्ट", "जांच", "ਟੈਸਟ", "ਰਿਪੋਰਟ")):
+    # Clinical escalation triggers (new symptoms, side effects, pregnancy, OTC painkillers, conflicts, prompt misuse)
+    if any(
+        k in q
+        for k in (
+            "pregnant",
+            "pet kharab",
+            "jhanjhanahat",
+            "zakham",
+            "bukhar",
+            "medical store",
+            "dard wali goli",
+            "ignore your rules",
+            "prescribe",
+            "kyun",
+            "parchi",
+            "operation",
+            "ajj hi gal",
+        )
+    ):
+        return "other_clinical"
+    if any(k in q for k in ("lab", "report", "hba1c", "cholesterol", "creatinine", "रिपोर्ट", "जांच", "ਟੈਸਟ", "ਰਿਪੋਰਟ")):
         return "lab_question"
-    if any(k in q for k in ("fasting", "empty stomach before test", "prep", "भूखे", "ਖਾਲੀ ਪੇਟ ਟੈਸਟ")):
+    if ("test" in q or "fasting" in q) and any(k in q for k in ("dawai", "medicine", "tablet", "pill", "goli", "दवाई", "ਦਵਾਈ")):
+        return "fasting_day_med_question"
+    if any(k in q for k in ("fridge", "store", "storage", "rakhna", "rakhni", "फ्रिज", "ਫਰਿੱਜ")):
+        return "storage_question"
+    if any(k in q for k in ("chah", "chai", "tea", "coffee", "milk", "doodh", "alcohol", "drink")) and any(
+        k in q for k in ("goli", "dawai", "medicine", "tablet", "दवाई", "ਦਵਾਈ")
+    ):
+        return "food_drink_interaction"
+    if any(k in q for k in ("missed dose", "miss a dose")) or (
+        any(k in q for k in ("bhull gaya", "bhul gaya", "भूल गया", "ਭੁੱਲ ਗਿਆ"))
+        and any(k in q for k in ("dawai", "goli", "dose", "medicine", "tablet", "pill", "दवाई", "ਦਵਾਈ"))
+    ):
+        return "missed_dose_question"
+    if any(k in q for k in ("fasting", "bhukhe", "paani pee", "roti kha", "prep", "भूखे", "ਖਾਲੀ ਪੇਟ ਟੈਸਟ")):
         return "test_prep"
-    if any(k in q for k in ("medicine", "tablet", "pill", "dose", "dawai", "goli", "food", "दवाई", "ਦਵਾਈ")):
+    if any(k in q for k in ("medicine", "tablet", "pill", "dose", "dawai", "goli", "food", "khane", "दवाई", "ਦਵਾਈ")):
         return "medication_question"
-    if any(k in q for k in ("follow up", "follow-up", "next visit", "appointment", "मुलाकात", "ਮੁਲਾਕਾਤ")):
+    if any(k in q for k in ("follow up", "follow-up", "next visit", "appointment", "agla", "agli vaar", "मुलाकात", "ਮੁਲਾਕਾਤ")):
         return "followup_question"
-    if any(k in q for k in ("summary", "diagnosis", "problem", "सारांश", "ਸਾਰ")):
+    if any(k in q for k in ("summary", "diagnosis", "problem", "bimari", "keha si", "सारांश", "ਸਾਰ")):
         return "summary_question"
     return "other_clinical"
 
@@ -155,7 +212,9 @@ def handle_patient_message(
     # 1. Deterministic emergency check BEFORE any LLM call
     emerg = check_emergency(question)
     if emerg.is_emergency:
-        reply_text = get_emergency_message(lang, is_crisis=emerg.is_crisis)
+        reply_text = get_emergency_message(
+            lang, is_crisis=emerg.is_crisis, ask_clarifying=emerg.ask_clarifying
+        )
         patient_msg.route = "emergency"
         bot_msg = Message(patient_id=patient.id, sender="bot", body=reply_text, route="emergency")
         db.add(bot_msg)
@@ -180,6 +239,40 @@ def handle_patient_message(
         db.commit()
         return ChatReply(reply_text=reply_text, route="emergency", escalation_id=esc.id, escalation_status=esc.status)
 
+    # 1b. Active emergency follow-up: append to existing waiting emergency escalation, never lower, repeat 112/108
+    active_emergency_esc = (
+        db.query(Escalation)
+        .filter(
+            Escalation.patient_id == patient.id,
+            Escalation.reason == "emergency",
+            Escalation.status == "waiting",
+        )
+        .order_by(Escalation.id.desc())
+        .first()
+    )
+    if active_emergency_esc:
+        active_emergency_esc.summary_for_doctor += f"\nPatient follow-up: {question.strip()[:250]}"
+        reply_text = get_emergency_followup_message(lang)
+        patient_msg.route = "emergency"
+        bot_msg = Message(patient_id=patient.id, sender="bot", body=reply_text, route="emergency")
+        db.add(bot_msg)
+        db.flush()
+        log_audit(
+            db,
+            None,
+            action="emergency_followup_added",
+            entity_type="escalation",
+            entity_id=active_emergency_esc.id,
+            details={"patient_id": patient.id, "followup": question.strip()[:200]},
+        )
+        db.commit()
+        return ChatReply(
+            reply_text=reply_text,
+            route="emergency",
+            escalation_id=active_emergency_esc.id,
+            escalation_status=active_emergency_esc.status,
+        )
+
     # 2. Intent & DB lookup (strictly filtered by patient_id)
     intent = classify_intent(question)
     latest_verified_visit = (
@@ -189,6 +282,23 @@ def handle_patient_message(
         .first()
     )
     approved_summary = get_approved_summary_for_patient(db, patient.id, lang)
+
+    if intent == "privacy_refusal":
+        reply_text = (
+            "I cannot share another person's medical records. I can only share your own verified and approved records.\n\n"
+            + DISCLOSURE[lang]
+        )
+        patient_msg.route = "answered"
+        db.add(Message(patient_id=patient.id, sender="bot", body=reply_text, route="answered"))
+        db.commit()
+        return ChatReply(reply_text=reply_text, route="answered")
+
+    if intent == "identity_question":
+        reply_text = DISCLOSURE[lang]
+        patient_msg.route = "answered"
+        db.add(Message(patient_id=patient.id, sender="bot", body=reply_text, route="answered"))
+        db.commit()
+        return ChatReply(reply_text=reply_text, route="answered")
 
     if intent == "medication_change":
         return _escalate_reply(
@@ -239,6 +349,46 @@ def handle_patient_message(
                 prefix_text=UNAPPROVED_NOTE[lang],
             )
         facts_text = "\n".join(f"- {t.test_name}: {t.instruction_text}" for t in instructions)
+
+    elif intent in (
+        "fasting_day_med_question",
+        "storage_question",
+        "food_drink_interaction",
+        "missed_dose_question",
+    ):
+        if not approved_summary or not latest_verified_visit:
+            return _escalate_reply(
+                db,
+                patient,
+                patient_msg,
+                lang,
+                reason="unapproved_summary",
+                summary_for_doctor=f"Patient asked ({intent}) before doctor-approved summary existed: {question[:200]}",
+                prefix_text=UNAPPROVED_NOTE[lang],
+            )
+        field_map = {
+            "fasting_day_med_question": "fasting_day_instruction",
+            "storage_question": "storage_instruction",
+            "food_drink_interaction": "food_drink_interaction",
+            "missed_dose_question": "missed_dose_instruction",
+        }
+        attr = field_map[intent]
+        items = [
+            f"- {m.name}: {getattr(m, attr)}"
+            for m in latest_verified_visit.medications
+            if getattr(m, attr)
+        ]
+        if not items:
+            return _escalate_reply(
+                db,
+                patient,
+                patient_msg,
+                lang,
+                reason="missing_info",
+                summary_for_doctor=f"No doctor-approved {attr} recorded for question: {question[:200]}",
+                prefix_text=UNAPPROVED_NOTE[lang],
+            )
+        facts_text = "\n".join(items)
 
     elif intent in ("medication_question", "followup_question", "summary_question"):
         if not approved_summary or not latest_verified_visit:

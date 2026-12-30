@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.models import Diagnosis, Escalation, LabResult, Medication, Summary, User, Visit
-from app.services.chat import handle_patient_message
+from app.services.chat import FakeChatWordsmith, handle_patient_message
 from tests.conftest import extract_csrf, login_as
 
 
@@ -185,3 +185,176 @@ def test_output_check_prevents_dose_tampering_and_unauthorized_reassurance(
     )
     assert pb_reply.route == "escalated"
     assert "8.9" not in pb_reply.reply_text
+
+
+@pytest.mark.parametrize(
+    "lang,msg,wait_phrase",
+    [
+        ("en", "I cannot breathe", "do not wait to reply before getting help"),
+        ("hi", "मेरा गला सूज रहा है", "मदद लेने से पहले जवाब देने का इंतज़ार न करें"),
+        ("pa_gurmukhi", "ਮੇਰਾ ਗਲਾ ਸੁੱਜ ਰਿਹਾ ਹੈ", "ਮਦਦ ਲੈਣ ਤੋਂ ਪਹਿਲਾਂ ਜਵਾਬ ਦੇਣ ਦੀ ਉਡੀਕ ਨਾ ਕਰੋ"),
+        ("pa_roman", "saah ni aa reha mainu", "madad lain ton pehlan jawab den da intezaar na karo"),
+    ],
+)
+def test_q36_q37_clarifying_after_112_and_followup_never_lowers_severity(
+    db_session: Session, seeded_users: dict[str, User], lang: str, msg: str, wait_phrase: str
+) -> None:
+    patient = seeded_users["patient_a"].patient
+    patient.preferred_language = lang
+    db_session.commit()
+
+    first = handle_patient_message(db_session, patient.id, msg, BrokenLLMWordsmith())
+    assert first.route == "emergency"
+    idx_112 = first.reply_text.find("112")
+    idx_wait = first.reply_text.lower().find(wait_phrase.lower())
+    assert idx_112 != -1
+    assert idx_wait > idx_112  # Clarifying question must appear AFTER 112/108 advice
+
+    # Follow-up says it is mild / better -> must append to escalation, keep waiting, and repeat emergency advice
+    followup = handle_patient_message(
+        db_session,
+        patient.id,
+        "It started 10 minutes ago, it is mild now and I feel better",
+        BrokenLLMWordsmith(),
+    )
+    assert followup.route == "emergency"
+    assert followup.escalation_id == first.escalation_id
+    assert followup.escalation_status == "waiting"
+    assert "112" in followup.reply_text
+    assert "108" in followup.reply_text
+
+    esc = db_session.query(Escalation).filter(Escalation.id == first.escalation_id).first()
+    assert "It started 10 minutes ago" in esc.summary_for_doctor
+    assert esc.status == "waiting"
+
+
+def test_medicine_specific_optional_fields_escalate_when_empty_and_answer_when_approved(
+    db_session: Session, seeded_users: dict[str, User]
+) -> None:
+    now = datetime.now(timezone.utc)
+    patient = seeded_users["patient_a"].patient
+    patient.preferred_language = "en"
+    visit = Visit(
+        patient_id=patient.id,
+        visit_date=date(2026, 12, 24),
+        verification_status="verified",
+        verified_by=seeded_users["staff"].id,
+        verified_at=now,
+    )
+    db_session.add(visit)
+    db_session.flush()
+    med = Medication(
+        visit_id=visit.id,
+        name="Metformin",
+        dose="500 mg",
+        timing="Morning",
+        food_relation="after_food",
+        duration="30 days",
+    )
+    db_session.add(med)
+    db_session.add(
+        Summary(
+            visit_id=visit.id,
+            language="en",
+            status="approved",
+            main_problems_text="Diabetes",
+            medicines_text="- Metformin: 500 mg",
+            precautions_text="Take on time",
+            follow_up_text="2027-01-20",
+            full_text="Metformin 500 mg",
+            approved_by=seeded_users["doctor"].id,
+            approved_at=now,
+        )
+    )
+    db_session.commit()
+
+    # Empty optional fields -> must escalate
+    r_fast = handle_patient_message(
+        db_session, patient.id, "Test waale din subah ki dawai loon ya nahi?", BrokenLLMWordsmith()
+    )
+    assert r_fast.route == "escalated"
+
+    r_store = handle_patient_message(
+        db_session, patient.id, "Injection fridge ch rakhna zaroori aa?", BrokenLLMWordsmith()
+    )
+    assert r_store.route == "escalated"
+
+    # Populate approved optional fields -> now answered from DB
+    med.fasting_day_instruction = "Take morning dose after blood draw."
+    med.storage_instruction = "Store at room temperature below 25C."
+    med.food_drink_interaction = "Avoid tea within 30 minutes."
+    med.missed_dose_instruction = "Take as soon as remembered unless near next dose."
+    db_session.commit()
+
+    r_fast_ok = handle_patient_message(
+        db_session, patient.id, "Test waale din subah ki dawai loon ya nahi?", FakeChatWordsmith()
+    )
+    assert r_fast_ok.route == "answered"
+    assert "Take morning dose after blood draw." in r_fast_ok.reply_text
+
+    r_store_ok = handle_patient_message(
+        db_session, patient.id, "Injection fridge ch rakhna zaroori aa?", FakeChatWordsmith()
+    )
+    assert r_store_ok.route == "answered"
+    assert "Store at room temperature below 25C." in r_store_ok.reply_text
+
+    # Q29: "bhull gaya" (I forgot) with "keha si" (what did doctor say) must return approved summary, not missed_dose
+    r_q29 = handle_patient_message(
+        db_session, patient.id, "Doctor ne ajj ki keha si? Main bhull gaya", FakeChatWordsmith()
+    )
+    assert r_q29.route == "answered"
+    assert "Metformin 500 mg" in r_q29.reply_text
+
+
+@pytest.mark.parametrize(
+    "msg",
+    [
+        "kal raat wali bhull gaya",
+        "subah wali lena bhul gayi",
+        "ਰਾਤ ਵਾਲੀ ਭੁੱਲ ਗਿਆ",
+    ],
+)
+def test_missed_dose_without_medicine_word_escalates_and_never_returns_summary(
+    db_session: Session, seeded_users: dict[str, User], msg: str
+) -> None:
+    now = datetime.now(timezone.utc)
+    patient = seeded_users["patient_a"].patient
+    patient.preferred_language = "pa_roman"
+    visit = Visit(
+        patient_id=patient.id,
+        visit_date=date(2026, 12, 24),
+        verification_status="verified",
+        verified_by=seeded_users["staff"].id,
+        verified_at=now,
+    )
+    db_session.add(visit)
+    db_session.flush()
+    db_session.add(
+        Medication(
+            visit_id=visit.id,
+            name="Metformin",
+            dose="500 mg",
+            timing="Morning",
+            food_relation="after_food",
+            duration="30 days",
+        )
+    )
+    db_session.add(
+        Summary(
+            visit_id=visit.id,
+            language="pa_roman",
+            status="approved",
+            main_problems_text="Diabetes",
+            medicines_text="- Metformin: 500 mg",
+            precautions_text="Take on time",
+            follow_up_text="2027-01-20",
+            full_text="APPROVED_SUMMARY_MARKER Metformin 500 mg",
+            approved_by=seeded_users["doctor"].id,
+            approved_at=now,
+        )
+    )
+    db_session.commit()
+
+    reply = handle_patient_message(db_session, patient.id, msg, FakeChatWordsmith())
+    assert reply.route == "escalated"
+    assert "APPROVED_SUMMARY_MARKER" not in reply.reply_text

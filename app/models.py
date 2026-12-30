@@ -111,6 +111,10 @@ class Medication(Base):
     timing: Mapped[str] = mapped_column(String(120), nullable=False)
     food_relation: Mapped[str] = mapped_column(String(30), nullable=False, default="unspecified")
     duration: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    missed_dose_instruction: Mapped[str | None] = mapped_column(Text, nullable=True)
+    food_drink_interaction: Mapped[str | None] = mapped_column(Text, nullable=True)
+    storage_instruction: Mapped[str | None] = mapped_column(Text, nullable=True)
+    fasting_day_instruction: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_unclear: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     visit: Mapped[Visit] = relationship(back_populates="medications")

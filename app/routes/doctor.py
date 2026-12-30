@@ -114,6 +114,10 @@ async def doctor_edit_visit(
     med_timings = form.getlist("med_timing")
     med_foods = form.getlist("med_food_relation")
     med_durations = form.getlist("med_duration")
+    med_missed = form.getlist("med_missed_dose_instruction")
+    med_food_drink = form.getlist("med_food_drink_interaction")
+    med_storage = form.getlist("med_storage_instruction")
+    med_fasting_day = form.getlist("med_fasting_day_instruction")
     medications_data = [
         {
             "name": str(n),
@@ -121,6 +125,10 @@ async def doctor_edit_visit(
             "timing": str(med_timings[i]) if i < len(med_timings) else "",
             "food_relation": str(med_foods[i]) if i < len(med_foods) else "unspecified",
             "duration": str(med_durations[i]) if i < len(med_durations) else "",
+            "missed_dose_instruction": str(med_missed[i]) if i < len(med_missed) else "",
+            "food_drink_interaction": str(med_food_drink[i]) if i < len(med_food_drink) else "",
+            "storage_instruction": str(med_storage[i]) if i < len(med_storage) else "",
+            "fasting_day_instruction": str(med_fasting_day[i]) if i < len(med_fasting_day) else "",
         }
         for i, n in enumerate(med_names)
     ]

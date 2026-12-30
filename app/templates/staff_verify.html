@@ -71,6 +71,14 @@
           </select>
           <label>Duration</label>
           <input name="med_duration" type="text" value="{{ m.duration }}">
+          <label>Missed-Dose Instruction (optional)</label>
+          <input name="med_missed_dose_instruction" type="text" value="{{ m.missed_dose_instruction or '' }}">
+          <label>Food / Drink Interaction (optional)</label>
+          <input name="med_food_drink_interaction" type="text" value="{{ m.food_drink_interaction or '' }}">
+          <label>Storage Instruction (optional)</label>
+          <input name="med_storage_instruction" type="text" value="{{ m.storage_instruction or '' }}">
+          <label>Fasting-Test Day Instruction (optional)</label>
+          <input name="med_fasting_day_instruction" type="text" value="{{ m.fasting_day_instruction or '' }}">
         </div>
       {% endfor %}
 
