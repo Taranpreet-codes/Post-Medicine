@@ -85,6 +85,7 @@ class TrackedLiveWordsmith:
 
     def word_reply(self, question: str, facts_text: str, language: str) -> str:
         from google import genai
+        from google.genai import types
 
         prompt = (
             f"You are a post-visit assistant. Answer in language={language} using short everyday sentences. "
@@ -92,11 +93,12 @@ class TrackedLiveWordsmith:
             "Never add reassurance unless FACTS explicitly says normal variation / no need to worry.\n\n"
             f"PATIENT QUESTION: {question}\n\nFACTS:\n{facts_text}"
         )
-        max_attempts = 3
+        max_attempts = 2
         backoff_seconds = 10.0
 
         for attempt in range(1, max_attempts + 1):
             try:
+                print(f"  [Gemini] attempt {attempt}/{max_attempts}...", flush=True)
                 client = genai.Client(api_key=self._settings.gemini_api_key)
                 resp = client.models.generate_content(model=self._settings.gemini_model, contents=prompt)
                 text = (resp.text or "").strip()
@@ -108,6 +110,7 @@ class TrackedLiveWordsmith:
                 return text
             except Exception as exc:  # noqa: BLE001
                 err_str = f"{type(exc).__name__}: {str(exc)[:500]}"
+                print(f"  [Gemini] error: {type(exc).__name__}", flush=True)
                 is_transient = "503" in err_str or "429" in err_str or "UNAVAILABLE" in err_str or "RESOURCE_EXHAUSTED" in err_str
                 if is_transient and attempt < max_attempts:
                     time.sleep(backoff_seconds)
@@ -275,6 +278,7 @@ def run_evaluation(
                 reply_source = tracked_live.last_status
                 api_error = tracked_live.last_error
             if tracked_live.last_status != "not_called":
+                print(f"  [Q{q_num}] route={reply.route} source={reply_source}", flush=True)
                 time.sleep(rate_limit_seconds)
         elif reply.route == "answered":
             reply_source = "offline_fake"
